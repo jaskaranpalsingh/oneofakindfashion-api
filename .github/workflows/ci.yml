@@ -46,3 +46,63 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  deploy:
+    name: Deploy to server
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.2
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT }}
+          envs: MONGODB_URI
+          script_stop: true
+          script: |
+            set -eu
+            cd /var/www/oneofakindfashion-api
+
+            git checkout main
+            git pull --ff-only origin main
+
+            # Include development dependencies so TypeScript can build dist/server.js.
+            npm ci --include=dev
+            npm run build
+
+            if [ ! -f dist/server.js ]; then
+              echo "Build did not create dist/server.js"
+              exit 1
+            fi
+
+            if [ -z "${MONGODB_URI:-}" ]; then
+              echo "GitHub secret MONGODB_URI is empty"
+              exit 1
+            fi
+
+            # Save the GitHub secret in the server .env without printing it.
+            node <<'NODE'
+            const fs = require('fs');
+            const uri = process.env.MONGODB_URI;
+            const file = '.env';
+            let content = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+            const line = 'MONGODB_URI=' + uri;
+            if (/^MONGODB_URI=.*$/m.test(content)) {
+              content = content.replace(/^MONGODB_URI=.*$/m, () => line);
+            } else {
+              if (content && !content.endsWith('\n')) content += '\n';
+              content += line + '\n';
+            }
+            fs.writeFileSync(file, content, { mode: 0o600 });
+            console.log('Saved MONGODB_URI from the GitHub secret to .env');
+            NODE
+
+            export MONGODB_URI
+            pm2 restart 3 --update-env
+            pm2 save
