@@ -48,8 +48,8 @@ lighthouse-*.json
 tmp
 temp
 uploads
-apps/api/scripts/inspect-wishlists.mjs
-apps/api/scripts/repair-wishlist-leak.mjs
+scripts/inspect-wishlists.mjs
+scripts/repair-wishlist-leak.mjs
 
 # Misc
 .turbo
