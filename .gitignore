@@ -1,0 +1,55 @@
+# Dependencies
+node_modules
+.pnpm-store
+
+# Build
+dist
+build
+.next
+.next-admin
+out
+coverage
+*.tsbuildinfo
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.pem
+credentials.json
+service-account*.json
+
+# Logs
+logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea
+.vscode/*
+!.vscode/extensions.json
+
+# Test / Playwright / Lighthouse
+test-results
+playwright-report
+blob-report
+playwright/.cache
+lighthouse-*.json
+.lighthouseci
+
+# Uploads / temp / local ops
+tmp
+temp
+uploads
+apps/api/scripts/inspect-wishlists.mjs
+apps/api/scripts/repair-wishlist-leak.mjs
+
+# Misc
+.turbo
