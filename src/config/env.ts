@@ -59,14 +59,56 @@ if (!parsed.success) {
   process.exit(1);
 }
 
+/** Live storefront origins that may always call this API from the browser. */
+export const PRODUCTION_STOREFRONT_ORIGINS = [
+  "https://oneofakindfashion.ca",
+  "https://www.oneofakindfashion.ca",
+] as const;
+
+/** Browser Origin headers never include a trailing slash, so drop any configured ones. */
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "");
+}
+
 const webOrigins = parsed.data.WEB_ORIGIN.split(",")
-  .map((origin) => origin.trim())
+  .map(normalizeOrigin)
   .filter(Boolean);
+
+function isLocalOrigin(origin: string): boolean {
+  try {
+    const host = new URL(origin).hostname;
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "[::1]" ||
+      host === "::1" ||
+      /^10\.\d+\.\d+\.\d+$/.test(host) ||
+      /^192\.168\.\d+\.\d+$/.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** If the live API still has a local WEB_ORIGIN, send redirects and emails to the live storefront. */
+function resolvePrimaryWebOrigin(): string {
+  const configured = webOrigins[0] ?? "http://localhost:3000";
+  try {
+    const apiHost = new URL(parsed.data?.API_BASE_URL ?? "").hostname;
+    if (apiHost === "api.oneofakindfashion.ca" && isLocalOrigin(configured)) {
+      return PRODUCTION_STOREFRONT_ORIGINS[0];
+    }
+  } catch {
+    // API_BASE_URL is validated as a URL by the schema.
+  }
+  return configured;
+}
 
 export const env = {
   ...parsed.data,
   /** Primary storefront origin (Stripe redirects, etc.) */
-  WEB_ORIGIN: webOrigins[0] ?? "http://localhost:3000",
+  WEB_ORIGIN: resolvePrimaryWebOrigin(),
   /** All allowed storefront origins for CORS */
   webOrigins,
   isDev: parsed.data.NODE_ENV === "development",
@@ -120,6 +162,9 @@ export function isDevLanOrigin(origin: string): boolean {
 export function isAllowedWebOrigin(origin: string | undefined): boolean {
   if (!origin) return true;
   if (env.webOrigins.includes(origin)) return true;
+  if ((PRODUCTION_STOREFRONT_ORIGINS as readonly string[]).includes(origin)) {
+    return true;
+  }
   if (env.isDev && isDevLanOrigin(origin)) return true;
   return false;
 }

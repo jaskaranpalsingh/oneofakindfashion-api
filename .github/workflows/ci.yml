@@ -87,6 +87,8 @@ jobs:
             fi
 
             # Save the GitHub secret in the server .env without printing it.
+            WEB_ORIGIN_OUT="$(mktemp)"
+            export WEB_ORIGIN_OUT
             node <<'NODE'
             const fs = require('fs');
             const uri = process.env.MONGODB_URI;
@@ -101,8 +103,42 @@ jobs:
             }
             fs.writeFileSync(file, content, { mode: 0o600 });
             console.log('Saved MONGODB_URI from the GitHub secret to .env');
+
+            // Allow the live storefront to call the API from the browser (CORS).
+            const productionOrigins = [
+              'https://oneofakindfashion.ca',
+              'https://www.oneofakindfashion.ca',
+            ];
+            const normalize = (value) => value.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '');
+            const isLocal = (value) => {
+              try {
+                const host = new URL(value).hostname;
+                return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' ||
+                  /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+              } catch {
+                return false;
+              }
+            };
+            const match = content.match(/^WEB_ORIGIN=(.*)$/m);
+            const existing = match
+              ? match[1].trim().replace(/^["']|["']$/g, '').split(',').map(normalize).filter(Boolean)
+              : [];
+            const primary = existing[0] && !isLocal(existing[0]) ? existing[0] : productionOrigins[0];
+            const webOrigins = [...new Set([primary, ...productionOrigins, ...existing])].join(',');
+            const webOriginLine = 'WEB_ORIGIN=' + webOrigins;
+            if (match) {
+              content = content.replace(/^WEB_ORIGIN=.*$/m, () => webOriginLine);
+            } else {
+              if (content && !content.endsWith('\n')) content += '\n';
+              content += webOriginLine + '\n';
+            }
+            fs.writeFileSync(file, content, { mode: 0o600 });
+            fs.writeFileSync(process.env.WEB_ORIGIN_OUT, webOrigins);
+            console.log('Saved WEB_ORIGIN to .env: ' + webOrigins);
             NODE
 
             export MONGODB_URI
+            export WEB_ORIGIN="$(cat "$WEB_ORIGIN_OUT")"
+            rm -f "$WEB_ORIGIN_OUT"
             pm2 restart 3 --update-env
             pm2 save
