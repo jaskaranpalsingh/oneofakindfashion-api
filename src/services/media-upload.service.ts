@@ -25,7 +25,7 @@ function assertImageFile(file: Express.Multer.File) {
     throw new AppError(
       400,
       "IMAGE_TOO_LARGE",
-      "Image must be 5MB or smaller"
+      `${file.originalname}: Reduce the image size or upload a file below 5 MB.`
     );
   }
 }

@@ -142,3 +142,6 @@ jobs:
             rm -f "$WEB_ORIGIN_OUT"
             pm2 restart 3 --update-env
             pm2 save
+
+            # Nginx rejects request bodies over 1 MB by default, which blocks image uploads.
+            bash deploy/nginx/apply-upload-limit.sh
